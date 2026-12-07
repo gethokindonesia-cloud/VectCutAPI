@@ -28,21 +28,20 @@ HERE = pathlib.Path(__file__).resolve().parent
 W, H = 1080, 1920
 DURATION = 12.416
 
-# (mulai, selesai, shutter detik) -> motion blur dengan sub-frame
+# (mulai, selesai, shutter detik, jumlah sub-frame) -- gerakan cepat butuh sub-frame lebih banyak
 BLUR_WINDOWS = [
-    (0.16, 0.32, 1 / 30), (0.90, 1.16, 1 / 30), (2.18, 2.62, 1 / 24), (3.04, 3.30, 1 / 40),
-    (4.27, 4.42, 1 / 30), (5.46, 5.60, 1 / 40), (6.37, 6.68, 1 / 30), (6.93, 7.10, 1 / 40),
-    (7.46, 7.66, 1 / 30), (8.72, 8.86, 1 / 40), (9.98, 10.36, 1 / 30), (10.74, 10.92, 1 / 30),
-    (11.55, 11.74, 1 / 40),
+    (0.16, 0.32, 1 / 30, 8), (0.90, 1.16, 1 / 30, 12), (2.18, 2.62, 1 / 24, 16), (3.04, 3.30, 1 / 40, 8),
+    (4.27, 4.42, 1 / 30, 8), (5.46, 5.60, 1 / 40, 8), (6.37, 6.68, 1 / 30, 10), (6.93, 7.10, 1 / 40, 8),
+    (7.46, 7.66, 1 / 30, 10), (8.72, 8.86, 1 / 40, 8), (9.98, 10.36, 1 / 30, 16), (10.74, 10.92, 1 / 30, 10),
+    (11.55, 11.74, 1 / 40, 8),
 ]
-SUBFRAMES = 6
 
 
 def shutter_for(t):
-    for a, b, s in BLUR_WINDOWS:
+    for a, b, s, n in BLUR_WINDOWS:
         if a <= t <= b:
-            return s
-    return 0.0
+            return s, n
+    return 0.0, 1
 
 
 def vsmear(img, p, rng):
@@ -101,10 +100,15 @@ def main():
     cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
            '-r', str(a.fps), '-i', '-']
     if a.audio:
-        cmd += ['-ss', str(a.start), '-t', str(a.end - a.start), '-i', str(pathlib.Path(a.audio).resolve()),
-                '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k']
+        apath = str(pathlib.Path(a.audio).resolve())
+        acodec = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries',
+                                 'stream=codec_name', '-of', 'csv=p=0', apath],
+                                capture_output=True, text=True).stdout.strip()
+        cmd += ['-ss', str(a.start), '-i', apath, '-map', '0:v', '-map', '1:a:0']
+        # Lagu dipakai apa adanya: AAC disalin tanpa encode ulang (kualitas identik dengan aslinya).
+        cmd += ['-c:a', 'copy'] if acodec == 'aac' else ['-c:a', 'aac', '-b:a', '320k', '-ac', '2']
     cmd += ['-c:v', 'libx264', '-preset', 'slow', '-crf', str(a.crf), '-pix_fmt', 'yuv420p',
-            '-movflags', '+faststart', '-shortest', str(out)]
+            '-t', f'{a.end - a.start:.3f}', '-movflags', '+faststart', str(out)]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
     rng = np.random.default_rng(7)
@@ -131,12 +135,12 @@ def main():
 
         for i in range(nframes):
             t = a.start + i / a.fps
-            s = shutter_for(t)
+            s, n = shutter_for(t)
             if s > 0:
                 acc = np.zeros((H, W, 3), np.float32)
-                for k in range(SUBFRAMES):
-                    acc += shot(t - s / 2 + s * k / (SUBFRAMES - 1))
-                img = (acc / SUBFRAMES).astype(np.uint8)
+                for k in range(n):
+                    acc += shot(t - s / 2 + s * k / (n - 1))
+                img = (acc / n).astype(np.uint8)
             else:
                 img = shot(t)
             if 5.38 <= t < 5.47:

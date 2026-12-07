@@ -135,14 +135,14 @@ const calIcon = `<div style="position:absolute;inset:0;background:#fff"></div>
 
 const icons = [
   {k: 'camera', x: 266, y: 227, l: 'Oh well', d: 0},
-  {k: 'safari', x: 546, y: 227, l: 'Safari', d: .26},
-  {k: 'clock', x: 826, y: 230, l: 'Clock', d: .37},
-  {k: 'phone', x: 264, y: 505, l: 'Phone', d: .33},
-  {k: 'cal', x: 543, y: 525, l: 'This', d: .27},
-  {k: 'insta', x: 824, y: 510, l: 'Instagram', d: .34},
-  {k: 'star', x: 262, y: 785, l: 'iTunes', d: .30},
-  {k: 'spot', x: 542, y: 788, l: 'Spotify', d: .29},
-  {k: 'photos', x: 822, y: 790, l: 'Photos', d: .31},
+  {k: 'safari', x: 546, y: 227, l: 'Safari', d: .19},
+  {k: 'clock', x: 826, y: 230, l: 'Clock', d: .30},
+  {k: 'phone', x: 264, y: 505, l: 'Phone', d: .26},
+  {k: 'cal', x: 543, y: 525, l: 'This', d: .20},
+  {k: 'insta', x: 824, y: 510, l: 'Instagram', d: .27},
+  {k: 'star', x: 262, y: 785, l: 'iTunes', d: .23},
+  {k: 'spot', x: 542, y: 788, l: 'Spotify', d: .22},
+  {k: 'photos', x: 822, y: 790, l: 'Photos', d: .24},
 ];
 for (const ic of icons) {
   ic.el = mk(Aw, 'icon', `left:${ic.x - 102.5}px;top:${ic.y - 102.5}px`, ic.k === 'cal' ? calIcon : SVG[ic.k]);
@@ -158,7 +158,7 @@ function renderA(t) {
   const cy = kf(t, [[0, 227], [.1, 227], [.3, 540], [.86, 540], [1.0, 525, 'in']]);
   cam(Aw, cx, cy, z, 0);
   blur(Aw, kf(t, [[.15, 0], [.21, 7], [.3, 0]]));
-  folder.style.opacity = kf(t, [[.14, 0], [.27, 1]]);
+  folder.style.opacity = kf(t, [[.1, 0], [.22, 1]]);
   folder.style.transform = `scale(${kf(t, [[.14, .82], [.32, 1, 'out']])})`;
   for (const ic of icons) {
     let s, o;
