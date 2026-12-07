@@ -38,6 +38,9 @@ python render.py \
   - Foto dipotong otomatis jadi **persegi (crop tengah)**, jadi wajah sebaiknya di tengah.
 - `--avatar`: foto profil bulat di header postingan dan chat (opsional; default = foto ke-2).
 - `--audio`: lagu, atau video asli langsung (audionya diambil tanpa diubah).
+- `--name`: nama akun di caption postingan dan di chat (default `my sun🌞`). Nama yang panjang
+  otomatis dikecilkan sedikit di chat supaya jam "11:19 AM" tidak terpotong.
+- `--workers`: jumlah proses render paralel (default = jumlah core, maks. 4).
 
 Untuk preview cepat tanpa render, buka `template.html` di Chrome. Animasinya akan diputar
 berulang (pakai foto kosong kalau tidak dijalankan lewat `render.py`).
@@ -45,7 +48,10 @@ berulang (pakai foto kosong kalau tidak dijalankan lewat `render.py`).
 ## Catatan teknis
 
 - Semua animasi ada di `template.html`. Fungsi `render(t)` menggambar frame pada detik `t`.
-  Tiap adegan punya keyframe kamera (`kf(...)`) yang diambil dari video asli.
+- Gerakan kamera (zoom, geser, putar) **diukur dari video asli frame per frame** (optical flow +
+  jangkar SIFT, dikalibrasi ke layout template) dan disimpan di `TRACK`. Karena itu gerak dan
+  timing transisinya sama dengan aslinya, termasuk zoom pelan saat adegan terlihat diam.
+- Motion blur dihitung otomatis dari kecepatan kamera tiap frame (`camSpeed`).
 - `render.py` mengambil screenshot tiap frame lewat Playwright, menambahkan motion blur
   (sub-frame) di bagian kamera yang bergerak cepat, glitch transisi, dan grain halus, lalu
   meng-encode-nya ke H.264 bersama audio.

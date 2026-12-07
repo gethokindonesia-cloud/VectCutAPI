@@ -31,7 +31,7 @@ DURATION = 12.416
 # Motion blur: kamera -> otomatis dari kecepatan kamera (window.camSpeed di template).
 # Gerakan elemen (bukan kamera) -> daftar manual di bawah: (mulai, selesai).
 SHUTTER = 0.75          # bagian dari 1 frame (0.75 = shutter 270 derajat)
-PX_PER_SUB = 4.0        # 1 sub-frame tiap 4 px gerakan -> blur halus tanpa bayangan ganda
+PX_PER_SUB = 2.0        # 1 sub-frame tiap 2 px gerakan -> blur halus & konsisten antar frame
 ELEMENT_WINDOWS = [(0.15, 0.34), (3.04, 3.28), (6.36, 6.58), (6.92, 7.10), (7.44, 7.64), (8.555, 8.63)]
 
 
@@ -72,6 +72,41 @@ def rgb_smear(img, p):
     return out.clip(0, 255).astype(np.uint8)
 
 
+def render_parallel(a, nframes, out):
+    """Bagi frame ke beberapa proses, gabungkan frame-akurat, lalu encode final + audio."""
+    import tempfile
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix='render_'))
+    cuts = [round(nframes * k / a.workers) for k in range(a.workers + 1)]
+    procs, parts = [], []
+    for k in range(a.workers):
+        f0, f1 = cuts[k], cuts[k + 1]
+        part = tmp / f'part{k}.mkv'
+        parts.append(part)
+        cmd = [sys.executable, __file__, '--photos', *a.photos, '--name', a.name, '--fps', str(a.fps),
+               '--grain', str(a.grain), '--workers', '1', '--crf', '0',
+               '--start', repr(a.start + f0 / a.fps), '--end', repr(a.start + f1 / a.fps), '--out', str(part)]
+        if a.avatar:
+            cmd += ['--avatar', a.avatar]
+        if a.chromium:
+            cmd += ['--chromium', a.chromium]
+        procs.append(subprocess.Popen(cmd))
+    if any(p.wait() for p in procs):
+        sys.exit('Render gagal di salah satu proses.')
+    lst = tmp / 'list.txt'
+    lst.write_text(''.join(f"file '{p}'\n" for p in parts))
+    cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', str(lst)]
+    if a.audio:
+        apath = str(pathlib.Path(a.audio).resolve())
+        acodec = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries',
+                                 'stream=codec_name', '-of', 'csv=p=0', apath], capture_output=True, text=True).stdout.strip()
+        cmd += ['-ss', str(a.start), '-i', apath, '-map', '0:v', '-map', '1:a:0']
+        cmd += ['-c:a', 'copy'] if acodec == 'aac' else ['-c:a', 'aac', '-b:a', '320k', '-ac', '2']
+    cmd += ['-c:v', 'libx264', '-preset', 'slow', '-crf', str(a.crf), '-pix_fmt', 'yuv420p', '-r', str(a.fps),
+            '-maxrate', '16M', '-bufsize', '32M', '-t', f'{a.end - a.start:.3f}', '-movflags', '+faststart', str(out)]
+    subprocess.run(cmd, check=True)
+    print('Selesai:', out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--photos', nargs='+', required=True)
@@ -79,10 +114,12 @@ def main():
     ap.add_argument('--audio', help='lagu / video asli (audio dipakai apa adanya)')
     ap.add_argument('--out', default='hasil_9x16.mp4')
     ap.add_argument('--fps', type=int, default=60)
-    ap.add_argument('--crf', type=int, default=16)
-    ap.add_argument('--grain', type=float, default=4.0, help='intensitas grain (0 = mati)')
+    ap.add_argument('--crf', type=int, default=18)
+    ap.add_argument('--name', default='my sun🌞', help='nama akun (caption & chat)')
+    ap.add_argument('--grain', type=float, default=2.5, help='intensitas grain (0 = mati)')
     ap.add_argument('--start', type=float, default=0.0, help='debug: mulai detik ke-')
     ap.add_argument('--end', type=float, default=DURATION, help='debug: selesai detik ke-')
+    ap.add_argument('--workers', type=int, default=max(1, min(4, os.cpu_count() or 1)), help='render paralel (proses)')
     ap.add_argument('--chromium', default=os.environ.get('CHROMIUM_PATH'), help='path chromium (opsional)')
     a = ap.parse_args()
 
@@ -92,10 +129,12 @@ def main():
             sys.exit(f'File tidak ditemukan: {p}')
         return q.as_uri()
 
-    cfg = {'photos': [uri(p) for p in a.photos], 'avatar': uri(a.avatar) if a.avatar else None, 'renderMode': True}
+    cfg = {'photos': [uri(p) for p in a.photos], 'avatar': uri(a.avatar) if a.avatar else None, 'name': a.name, 'renderMode': True}
 
     nframes = int(round((a.end - a.start) * a.fps))
     out = pathlib.Path(a.out).resolve()
+    if a.workers > 1 and nframes > 60:
+        return render_parallel(a, nframes, out)
     cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
            '-r', str(a.fps), '-i', '-']
     if a.audio:
@@ -106,8 +145,9 @@ def main():
         cmd += ['-ss', str(a.start), '-i', apath, '-map', '0:v', '-map', '1:a:0']
         # Lagu dipakai apa adanya: AAC disalin tanpa encode ulang (kualitas identik dengan aslinya).
         cmd += ['-c:a', 'copy'] if acodec == 'aac' else ['-c:a', 'aac', '-b:a', '320k', '-ac', '2']
-    cmd += ['-c:v', 'libx264', '-preset', 'slow', '-crf', str(a.crf), '-pix_fmt', 'yuv420p',
-            '-t', f'{a.end - a.start:.3f}', '-movflags', '+faststart', str(out)]
+    rate = ['-maxrate', '16M', '-bufsize', '32M'] if a.crf > 0 else []
+    cmd += ['-c:v', 'libx264', '-preset', 'slow' if a.crf > 0 else 'ultrafast', '-crf', str(a.crf), '-pix_fmt', 'yuv420p',
+            *rate, '-t', f'{a.end - a.start:.3f}', '-movflags', '+faststart', str(out)]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
     rng = np.random.default_rng(7)
@@ -123,7 +163,7 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch(**launch)
         page = br.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
-        page.add_init_script(f'window.CFG = {json.dumps(cfg)};')
+        page.add_init_script(f'window.CFG = {json.dumps(cfg, ensure_ascii=False)};')
         page.goto((HERE / 'template.html').as_uri())
         page.evaluate('window.ready')
 
