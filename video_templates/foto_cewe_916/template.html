@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Template "I'll remember — when I do" 9:16</title>
+<style>
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-200-normal.woff2) format('woff2');font-weight:200}
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2');font-weight:400}
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2');font-weight:500}
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-600-normal.woff2) format('woff2');font-weight:600}
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2');font-weight:700}
+@font-face{font-family:PJS;src:url(fonts/plus-jakarta-sans-latin-800-normal.woff2) format('woff2');font-weight:800}
+html,body{margin:0;background:#000;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;background:#000;
+  font-family:PJS,Inter,"Helvetica Neue",Arial,sans-serif;transform-origin:0 0}
+.abs{position:absolute}
+.scene{position:absolute;inset:0;overflow:hidden}
+.world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.c{transform:translate(-50%,-50%)}
+.icon{position:absolute;width:205px;height:205px;border-radius:48px;overflow:hidden;
+  box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.icon svg{width:100%;height:100%;display:block}
+.lbl{position:absolute;width:260px;text-align:center;color:#fff;font-size:24px;font-weight:500;
+  text-shadow:0 1px 6px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
+.num{position:absolute;font-weight:700;color:#111;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.key{position:absolute;border-radius:50%;background:#e9e9ec;transform:translate(-50%,-50%)}
+.key .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#0d0d0f}
+.pill{position:absolute;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;white-space:pre;
+  background:linear-gradient(180deg,#3d89f6 0%,#2370ea 55%,#1d64de 100%);
+  box-shadow:0 18px 48px rgba(32,104,240,.45),0 0 70px rgba(60,130,255,.25),inset 0 2px 0 rgba(255,255,255,.22)}
+.vig{position:absolute;inset:0;pointer-events:none}
+.ig{color:#111}
+.ig svg{display:block}
+.chat-txt{color:#f2f2f8;text-shadow:0 0 14px rgba(255,255,255,.35),0 0 2px rgba(255,255,255,.4)}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+/* ============================================================
+   KONFIGURASI (diisi otomatis oleh render.py lewat window.CFG)
+   photos : 1..5 foto untuk slide postingan (diputar ulang kalau kurang)
+   avatar : foto profil bulat (default = foto pertama)
+   ============================================================ */
+const CFG = Object.assign({photos: [], avatar: null}, window.CFG || {});
+const PH = [];
+for (let i = 0; i < 5; i++) PH.push(CFG.photos.length ? CFG.photos[i % CFG.photos.length] : '');
+const AV = CFG.avatar || PH[1] || PH[0];
+
+/* ---------------- helpers ---------------- */
+const E = {
+  lin: x => x,
+  in: x => x * x * x,
+  out: x => 1 - Math.pow(1 - x, 3),
+  io: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  outx: x => x === 1 ? 1 : 1 - Math.pow(2, -10 * x),
+  step: x => 0,
+};
+// keys: [[t, v, ease?], ...]  ease = ease of the segment ENDING at that key (default io)
+function kf(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1, e] = keys[i];
+    if (t <= t1) {
+      const [t0, v0] = keys[i - 1];
+      const p = t1 === t0 ? 1 : (t - t0) / (t1 - t0);
+      return v0 + (v1 - v0) * E[e || 'io'](p);
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+// stepwise count (typing)
+function cnt(t, keys) { let n = 0; for (const [tt, v] of keys) if (t >= tt) n = v; return n; }
+function mk(parent, cls, css, html) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  if (css) d.style.cssText = css;
+  if (html != null) d.innerHTML = html;
+  parent.appendChild(d);
+  return d;
+}
+function cam(el, cx, cy, z, rot = 0, ox = 540, oy = 960) {
+  el.style.transform = `translate(${ox}px,${oy}px) rotate(${rot}deg) scale(${z}) translate(${-cx}px,${-cy}px)`;
+}
+function show(el, on) { el.style.display = on ? '' : 'none'; }
+function blur(el, px) { el.style.filter = px > 0.05 ? `blur(${px}px)` : ''; }
+
+const stage = document.getElementById('stage');
+
+/* ============================================================
+   SCENE A — folder app (0.00 – 1.02)
+   ============================================================ */
+const A = mk(stage, 'scene', `background:
+  radial-gradient(ellipse 55% 35% at 8% 4%, rgba(214,118,48,.95) 0%, rgba(160,80,40,.55) 40%, rgba(0,0,0,0) 75%),
+  radial-gradient(ellipse 70% 45% at 95% 98%, rgba(190,200,214,.9) 0%, rgba(120,130,148,.5) 45%, rgba(0,0,0,0) 80%),
+  linear-gradient(165deg,#22242c 0%,#1b1e27 30%,#2d3341 60%,#6b7585 100%)`);
+const Aw = mk(A, 'world');
+const folder = mk(Aw, 'abs', `left:70px;top:65px;width:950px;height:950px;border-radius:125px;
+  background:linear-gradient(150deg,rgba(18,18,22,.92) 0%,rgba(40,40,46,.85) 35%,rgba(110,114,124,.72) 65%,rgba(205,210,220,.85) 100%);
+  border:2px solid rgba(255,255,255,.22);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25);transform-origin:475px 475px`);
+
+const SVG = {
+  camera: `<svg viewBox="0 0 100 100"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f2f5"/><stop offset="1" stop-color="#a5a9b2"/></linearGradient>
+    <radialGradient id="cl" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#3a4f8a"/><stop offset=".5" stop-color="#0d1630"/><stop offset="1" stop-color="#05070d"/></radialGradient></defs>
+    <rect width="100" height="100" fill="url(#cg)"/><circle cx="50" cy="50" r="38" fill="#8c9099"/><circle cx="50" cy="50" r="35" fill="#2b2e35"/>
+    <circle cx="50" cy="50" r="31" fill="#565a63"/><circle cx="50" cy="50" r="27" fill="url(#cl)"/><circle cx="50" cy="50" r="13" fill="#03050a"/>
+    <circle cx="44" cy="43" r="5" fill="#9fb3ff" opacity=".55"/><circle cx="58" cy="58" r="2.4" fill="#9fb3ff" opacity=".5"/></svg>`,
+  safari: `<svg viewBox="0 0 100 100"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22b5f5"/><stop offset="1" stop-color="#1c5fe0"/></linearGradient></defs>
+    <rect width="100" height="100" fill="#fff"/><circle cx="50" cy="50" r="40" fill="url(#sg)"/>
+    ${Array.from({length: 48}, (_, i) => { const a = i * 7.5 * Math.PI / 180, r1 = 37, r2 = i % 4 ? 34.5 : 32; return `<line x1="${50 + r1 * Math.cos(a)}" y1="${50 + r1 * Math.sin(a)}" x2="${50 + r2 * Math.cos(a)}" y2="${50 + r2 * Math.sin(a)}" stroke="#fff" stroke-width="${i % 4 ? .9 : 1.6}" opacity=".9"/>`; }).join('')}
+    <polygon points="50,50 76,24 54,54" fill="#ff3b30" transform="rotate(0)"/><polygon points="50,50 24,76 46,46" fill="#fff"/><circle cx="50" cy="50" r="3" fill="#fff"/></svg>`,
+  clock: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#1b1b1d"/><circle cx="50" cy="50" r="40" fill="#fff"/>
+    ${Array.from({length: 12}, (_, i) => { const a = i * 30 * Math.PI / 180; return `<line x1="${50 + 36 * Math.cos(a)}" y1="${50 + 36 * Math.sin(a)}" x2="${50 + 31 * Math.cos(a)}" y2="${50 + 31 * Math.sin(a)}" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>`; }).join('')}
+    <line x1="50" y1="50" x2="33" y2="33" stroke="#111" stroke-width="3.4" stroke-linecap="round"/><line x1="50" y1="50" x2="53" y2="80" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="50" y1="50" x2="80" y2="58" stroke="#f08a24" stroke-width="1.3"/><circle cx="50" cy="50" r="2.8" fill="#f08a24"/></svg>`,
+  phone: `<svg viewBox="0 0 100 100"><defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ff26f"/><stop offset="1" stop-color="#22b63e"/></linearGradient></defs>
+    <rect width="100" height="100" fill="url(#pg)"/>
+    <path d="M33 22c3-2 7-1 8 2l4 10c1 3 0 5-2 7l-4 3c3 7 9 13 16 16l3-4c2-2 5-3 7-2l10 4c3 1 4 5 2 8l-3 5c-2 3-6 4-10 3-18-5-32-19-37-37-1-4 0-8 3-10z" fill="#fff"/></svg>`,
+  insta: `<svg viewBox="0 0 100 100"><defs><linearGradient id="ig" x1="0" y1="1" x2=".9" y2="0"><stop offset="0" stop-color="#fbb03b"/><stop offset=".3" stop-color="#f2603a"/><stop offset=".55" stop-color="#e2337c"/><stop offset="1" stop-color="#7b33f0"/></linearGradient></defs>
+    <rect width="100" height="100" fill="url(#ig)"/><rect x="21" y="21" width="58" height="58" rx="17" fill="none" stroke="#fff" stroke-width="7"/>
+    <circle cx="50" cy="50" r="14" fill="none" stroke="#fff" stroke-width="7"/><circle cx="67" cy="33" r="4.4" fill="#fff"/></svg>`,
+  star: `<svg viewBox="0 0 100 100"><defs><linearGradient id="stg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e37cf7"/><stop offset="1" stop-color="#8f2be0"/></linearGradient></defs>
+    <rect width="100" height="100" fill="url(#stg)"/><polygon points="50,17 59,40 84,41 64,56 71,81 50,67 29,81 36,56 16,41 41,40" fill="#fff"/></svg>`,
+  spot: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#121212"/><circle cx="50" cy="50" r="35" fill="#2ed160"/>
+    <path d="M29 39c14-5 31-4 44 3" stroke="#121212" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M32 51c11-4 25-3 36 3" stroke="#121212" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M35 62c9-3 19-2 27 2" stroke="#121212" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
+  photos: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><g style="mix-blend-mode:multiply">
+    ${['#f9a53f', '#f6d743', '#9fd94a', '#4fcf6e', '#47c3e8', '#5a84f0', '#a16ae8', '#f0577e'].map((c, i) => `<rect x="43" y="16" width="14" height="32" rx="7" fill="${c}" opacity=".85" transform="rotate(${i * 45} 50 50)"/>`).join('')}</g>
+    <circle cx="50" cy="50" r="3" fill="#fff"/></svg>`,
+};
+const calIcon = `<div style="position:absolute;inset:0;background:#fff"></div>
+  <div class="abs" style="left:0;right:0;top:40px;text-align:center;color:#e5383b;font-weight:600;font-size:36px">Tue</div>
+  <div class="abs" style="left:0;right:0;top:66px;text-align:center;color:#111;font-weight:200;font-size:112px;line-height:1">1</div>`;
+
+const icons = [
+  {k: 'camera', x: 266, y: 227, l: 'Oh well', d: 0},
+  {k: 'safari', x: 546, y: 227, l: 'Safari', d: .26},
+  {k: 'clock', x: 826, y: 230, l: 'Clock', d: .37},
+  {k: 'phone', x: 264, y: 505, l: 'Phone', d: .33},
+  {k: 'cal', x: 543, y: 525, l: 'This', d: .27},
+  {k: 'insta', x: 824, y: 510, l: 'Instagram', d: .34},
+  {k: 'star', x: 262, y: 785, l: 'iTunes', d: .30},
+  {k: 'spot', x: 542, y: 788, l: 'Spotify', d: .29},
+  {k: 'photos', x: 822, y: 790, l: 'Photos', d: .31},
+];
+for (const ic of icons) {
+  ic.el = mk(Aw, 'icon', `left:${ic.x - 102.5}px;top:${ic.y - 102.5}px`, ic.k === 'cal' ? calIcon : SVG[ic.k]);
+  ic.lb = mk(Aw, 'lbl', `left:${ic.x}px;top:${ic.y + (ic.k === 'cal' ? 147 : 126)}px`, ic.l);
+}
+const calI = icons[4];
+calI.el.style.boxShadow = '0 0 70px rgba(255,255,255,.65),0 10px 30px rgba(0,0,0,.25)';
+
+function renderA(t) {
+  const on = t < 1.03; show(A, on); if (!on) return;
+  const z = kf(t, [[0, .9], [.1, 1.0, 'out'], [.2, 1.2, 'in'], [.3, 1.0, 'out'], [.86, 1.0], [.93, 1.14, 'in'], [1.03, 7.5, 'in']]);
+  const cx = kf(t, [[0, 266], [.1, 266], [.3, 545], [.86, 545], [1.0, 543, 'in']]);
+  const cy = kf(t, [[0, 227], [.1, 227], [.3, 540], [.86, 540], [1.0, 525, 'in']]);
+  cam(Aw, cx, cy, z, 0);
+  blur(Aw, kf(t, [[.15, 0], [.21, 7], [.3, 0]]));
+  folder.style.opacity = kf(t, [[.14, 0], [.27, 1]]);
+  folder.style.transform = `scale(${kf(t, [[.14, .82], [.32, 1, 'out']])})`;
+  for (const ic of icons) {
+    let s, o;
+    if (ic.k === 'camera') { s = 1; o = kf(t, [[0, .55], [.1, 1]]); }
+    else { s = kf(t, [[ic.d, 0], [ic.d + .1, 1.12, 'out'], [ic.d + .2, 1]]); o = kf(t, [[ic.d, 0], [ic.d + .05, 1]]); }
+    let rot = 0, extra = 1;
+    if (ic === calI) {
+      rot = kf(t, [[.3, 0], [.5, -10, 'out'], [.82, -10], [.92, -20], [1.03, -90, 'in']]);
+      extra = kf(t, [[.3, 1], [.5, 1.08], [.82, 1.08], [.92, 1.2]]);
+    }
+    ic.el.style.transform = `rotate(${rot}deg) scale(${s * extra})`;
+    ic.el.style.opacity = o;
+    ic.lb.style.opacity = kf(t, [[.45, 0], [.62, 1]]) * (ic === calI ? .55 : 1) * kf(t, [[.85, 1], [.95, 0]]);
+  }
+}
+
+/* ============================================================
+   SCENE B — kalender DECEMBER (0.97 – 2.47)
+   ============================================================ */
+const B = mk(stage, 'scene', 'background:#f6f6f7');
+const Bw = mk(B, 'world');
+mk(B, 'vig', 'background:radial-gradient(ellipse 75% 60% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,.16) 100%)');
+const tue = mk(B, 'abs', 'left:540px;top:910px;width:0;height:0');
+const tueIn = mk(tue, 'abs', 'left:-200px;top:-200px;width:400px;height:400px;transform-origin:200px 200px',
+  `<div class="abs" style="left:0;right:0;top:80px;text-align:center;color:#e5383b;font-weight:600;font-size:58px">Tue</div>
+   <div class="abs" style="left:0;right:0;top:120px;text-align:center;color:#111;font-weight:200;font-size:230px;line-height:1">1</div>`);
+const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const colX = i => 207 + 214 * i, rowY = r => 472 + 154 * r;
+const grid = mk(Bw, 'abs', 'left:0;top:0');
+DAYS.forEach((d, i) => mk(grid, 'num', `left:${colX(i)}px;top:362px;font-size:22px;font-weight:600;color:${i === 0 ? '#9c9ca3' : '#222'}`, d));
+for (let day = 1; day <= 31; day++) {
+  const idx = day; // Dec 1 = Monday -> column 1
+  const col = idx % 7, row = Math.floor(idx / 7);
+  const x = colX(col), y = rowY(row);
+  if (day === 14) {
+    mk(grid, 'abs', `left:${x - 47}px;top:${y - 47}px;width:94px;height:94px;border-radius:50%;background:#141414;box-shadow:0 8px 18px rgba(0,0,0,.25)`);
+    mk(grid, 'num', `left:${x}px;top:${y}px;font-size:42px;color:#fff`, '14');
+  } else mk(grid, 'num', `left:${x}px;top:${y}px;font-size:46px;color:${col === 0 ? '#a2a2a8' : '#141414'}`, day);
+}
+const title = mk(Bw, 'abs', 'left:121px;top:257px;transform:translateY(-50%);font-size:84px;font-weight:800;color:#111;white-space:pre;letter-spacing:1px');
+const titleL = [...'DECEMBER'].map(ch => mk(title, '', 'display:inline-block', ch));
+
+function renderB(t) {
+  const on = t >= .97 && t < 2.47; show(B, on); if (!on) return;
+  B.style.opacity = kf(t, [[.97, 0], [1.01, 1]]);
+  // "Tue 1" besar
+  tue.style.opacity = kf(t, [[1.15, 1], [1.28, 0]]);
+  tueIn.style.transform = `rotate(${kf(t, [[1.0, -90], [1.08, -25, 'out'], [1.14, 0, 'out']])}deg) scale(${kf(t, [[1.0, 1.7], [1.1, 1.0, 'out'], [1.18, 1.0], [1.3, 1.3]])})`;
+  // grid + camera
+  const z = kf(t, [[1.15, .9], [1.3, 1.0, 'out'], [1.4, 1.29], [1.6, 1.65], [1.8, 1.87], [2.0, 1.98], [2.2, 2.03], [2.45, 2.1]]);
+  const cx = kf(t, [[1.15, 550], [1.3, 540], [1.4, 465], [1.6, 377], [1.8, 341], [2.0, 366], [2.2, 363], [2.45, 1900, 'in']]);
+  const cy = kf(t, [[1.15, 540], [1.3, 540], [1.4, 546], [1.6, 514], [1.8, 477], [2.0, 397], [2.2, 384]]);
+  const r = kf(t, [[1.3, 0], [1.4, 3], [1.6, 7], [1.8, 6], [2.0, 0]]);
+  cam(Bw, cx, cy, z, r);
+  grid.style.opacity = kf(t, [[1.14, 0], [1.27, 1]]);
+  const times = [1.36, 1.42, 1.47, 1.52, 1.56, 1.86, 1.95, 2.02];
+  titleL.forEach((s, i) => { const o = kf(t, [[times[i], 0], [times[i] + .07, 1]]); s.style.opacity = o; s.style.transform = `translateY(${(1 - o) * 10}px)`; });
+}
+
+/* ============================================================
+   SCENE C — keypad + "I'll remember" (2.45 – 4.32)
+   ============================================================ */
+const C = mk(stage, 'scene', `background:radial-gradient(ellipse 70% 50% at 50% 50%, #fbfcfe 0%, #eef1f7 55%, #dfe3ec 100%)`);
+const Cw = mk(C, 'world');
+const keys = [
+  ['1', '', 735, 125, 72, 20], ['8', 'TUV', 985, 140, 52, -8], ['3', 'DEF', 697, 285, 45, 0], ['5', 'JKL', 307, 285, 68, 0],
+  ['6', 'MNO', 960, 400, 50, -25], ['9', 'WXYZ', 215, 722, 78, 8], ['4', 'GHI', 580, 865, 88, -22], ['7', 'PQRS', 824, 489, 60, 5],
+  // tambahan untuk area atas/bawah format 9:16
+  ['2', 'ABC', 330, -150, 70, -10], ['*', '', 880, -260, 58, 0], ['0', '+', 300, 1235, 76, 12], ['#', '', 820, 1300, 62, -15],
+  ['1', '', 560, -420, 54, 6], ['5', 'JKL', 120, 1450, 60, -8],
+];
+for (const [n, l, x, y, r, rot] of keys) {
+  const k = mk(Cw, 'key', `left:${x}px;top:${y}px;width:${2 * r}px;height:${2 * r}px`);
+  mk(k, 'in', `transform:rotate(${rot}deg)`,
+    `<div style="font-weight:700;font-size:${r * .8}px;line-height:1">${n}</div>${l ? `<div style="font-weight:600;font-size:${r * .21}px;letter-spacing:${r * .035}px;margin-top:${r * .06}px">${l}</div>` : ''}`);
+}
+const ill = mk(Cw, 'pill', 'left:857px;top:318px;width:205px;height:82px;border-radius:41px;font-size:50px;margin:-41px 0 0 -102.5px');
+const rem = mk(Cw, 'pill', 'left:537px;top:532px;width:668px;height:205px;border-radius:48px;font-size:120px;margin:-102.5px 0 0 -334px');
+const lbT = mk(stage, 'abs', 'left:0;top:0;width:1080px;height:0;background:#000;z-index:50');
+const lbB = mk(stage, 'abs', 'left:0;bottom:0;width:1080px;height:0;background:#000;z-index:50');
+
+function renderC(t) {
+  const on = t >= 2.45 && t < 4.33; show(C, on); if (!on) return;
+  const z = kf(t, [[2.45, 2.7], [2.62, 2.4, 'out'], [3.0, 2.4], [3.3, 1.8], [3.8, 1.4], [4.1, 1.0], [4.33, .96]]);
+  const cx = kf(t, [[2.45, 1180], [2.62, 931, 'out'], [3.0, 831], [3.3, 627], [3.8, 539], [4.1, 540]]);
+  const cy = kf(t, [[2.45, 180], [2.62, 261, 'out'], [3.0, 294], [3.3, 438], [3.8, 532], [4.1, 540]]);
+  const r = kf(t, [[2.45, -3], [3.0, 3], [3.3, 0]]);
+  cam(Cw, cx, cy, z, r);
+  ill.style.transform = `rotate(8deg) scale(${kf(t, [[2.45, .8], [2.6, 1, 'out']])})`;
+  ill.textContent = "I'll".slice(0, cnt(t, [[2.68, 1], [2.78, 2], [2.83, 3], [2.88, 4]]));
+  const rx = kf(t, [[3.05, -700], [3.25, 0, 'out']]);
+  rem.style.opacity = kf(t, [[3.04, 0], [3.08, 1]]);
+  rem.style.transform = `translateX(${rx}px) rotate(-6.5deg)`;
+  rem.textContent = 'remember'.slice(0, cnt(t, [[3.18, 1], [3.24, 2], [3.3, 3], [3.4, 4], [3.5, 5], [3.6, 6], [3.7, 7], [3.8, 8]]));
+}
+
+/* ============================================================
+   SCENE D — postingan IG "when I do" (4.28 – 8.56)
+   koordinat dunia = layar ponsel lebar 756
+   ============================================================ */
+const D = mk(stage, 'scene', 'background:#000');
+const Dw = mk(D, 'world');
+mk(Dw, 'abs', 'left:0;top:-700px;width:756px;height:2700px;background:#fbfbfb;box-shadow:inset 0 0 90px rgba(0,0,0,.07)');
+const ICO = {
+  heart: (f) => `<svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 4.5 6.9 4.5c2.2 0 3.6 1.2 5.1 3 1.5-1.8 2.9-3 5.1-3 3.9 0 6 4.1 4.5 7.4C19.5 16.4 12 21 12 21z" fill="${f || 'none'}" stroke="${f || '#111'}" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  comment: `<svg width="21" height="21" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-3.6-6.9A8.4 8.4 0 0 1 20.5 12c0 1.6-.4 3-1.1 4.3l1.1 4.2-4.3-1.1" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  share: `<svg width="21" height="21" viewBox="0 0 24 24"><path d="M22 3 9.2 10.1M22 3l-6.8 18-6-10.9L2 6.3z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  book: `<svg width="18" height="20" viewBox="0 0 20 22"><path d="M3 2h14v18l-7-5-7 5z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  home: `<svg width="25" height="25" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6.5H9V21H3z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  search: `<svg width="25" height="25" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" fill="none" stroke="#111" stroke-width="2.2"/><path d="m16 16 5.5 5.5" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  reels: `<svg width="25" height="25" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="none" stroke="#111" stroke-width="2"/><path d="M10 8.3v7.4l6-3.7z" fill="#111"/></svg>`,
+  plus: `<svg width="25" height="25" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="none" stroke="#111" stroke-width="2"/><path d="M12 7.5v9M7.5 12h9" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>`,
+};
+const ig = mk(Dw, 'abs ig', 'left:0;top:0');
+// header
+const avRing = mk(ig, 'abs', 'left:89px;top:278px;width:54px;height:54px;border-radius:50%;background:conic-gradient(from 200deg,#f9b13a,#f26a3a,#e2357c,#b43ce2,#e2357c,#f9b13a)');
+const avWrap = mk(ig, 'abs', 'left:94px;top:283px;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)');
+mk(avWrap, 'abs', `left:3px;top:3px;width:38px;height:38px;border-radius:50%;background:#ccc url('${AV}') center/cover`);
+const whenTxt = mk(ig, 'abs', 'left:153px;top:307px;transform:translateY(-50%);font-size:31px;font-weight:700;white-space:pre;letter-spacing:-.2px');
+mk(ig, 'abs', 'left:654px;top:296px', '<div style="width:4px;height:4px;border-radius:2px;background:#111;margin-bottom:3px"></div>'.repeat(3));
+// photo carousel
+const pf = mk(ig, 'abs', 'left:95px;top:339px;width:566px;height:566px;overflow:hidden;background:#d9d9dc;box-shadow:0 6px 18px rgba(0,0,0,.08)');
+const strip = mk(pf, 'abs', 'left:0;top:0;width:2830px;height:566px');
+PH.forEach((src, i) => mk(strip, 'abs', `left:${i * 566}px;top:0;width:566px;height:566px;background:#bbb url('${src}') center/cover`));
+mk(pf, 'vig', 'box-shadow:inset 0 0 40px rgba(0,0,0,.08)');
+// actions
+const heart = mk(ig, 'abs', 'left:94px;top:919px', ICO.heart());
+mk(ig, 'abs', 'left:121px;top:930px;transform:translateY(-50%);font-size:17px;font-weight:600', '15K');
+mk(ig, 'abs', 'left:166px;top:920px', ICO.comment);
+mk(ig, 'abs', 'left:191px;top:930px;transform:translateY(-50%);font-size:17px;font-weight:600', '552');
+mk(ig, 'abs', 'left:237px;top:920px', ICO.share);
+mk(ig, 'abs', 'left:262px;top:930px;transform:translateY(-50%);font-size:17px;font-weight:600', '67');
+const dots = [];
+for (let i = 0; i < 5; i++) dots.push(mk(ig, 'abs', `left:${378 + (i - 2) * 11 - 3}px;top:927px;width:6px;height:6px;border-radius:50%;background:#cfd1d6`));
+mk(ig, 'abs', 'left:642px;top:920px', ICO.book);
+const cap = mk(ig, 'abs', 'left:95px;top:964px;transform:translateY(-50%);white-space:pre;display:flex;align-items:center');
+mk(cap, '', 'font-size:18.5px;font-weight:700', 'rajaska');
+const capTxt = mk(cap, '', 'font-size:19.5px;font-weight:400;margin-left:9px;color:#1a1a1a');
+const capCur = mk(cap, '', 'width:2px;height:24px;background:#3b82f6;margin-left:2px');
+mk(ig, 'abs', 'left:95px;top:988px;transform:translateY(-50%);font-size:12.5px;font-weight:500;color:#a0a2aa;white-space:nowrap', 'December 14');
+mk(ig, 'abs', 'left:12px;top:1005px;width:732px;height:1px;background:#ececee');
+[['home', 121], ['search', 249], ['reels', 377], ['plus', 505]].forEach(([k, x]) => mk(ig, 'abs', `left:${x - 12.5}px;top:${1032 - 12.5}px`, ICO[k]));
+const navAv = mk(ig, 'abs', `left:${633 - 14}px;top:${1032 - 14}px;width:28px;height:28px;border-radius:50%;background:#ccc url('${AV}') center/cover;box-shadow:0 0 0 1.5px #fff`);
+mk(navAv, 'abs', 'right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#ff3040;border:1.5px solid #fff');
+
+function renderD(t) {
+  const on = t >= 4.28 && t < 8.56; show(D, on); if (!on) return;
+  const z = kf(t, [[4.28, 3.8], [4.4, 3.34, 'out'], [5.44, 3.34], [5.4401, 2.6, 'step'], [5.56, 2.5, 'out'], [6.38, 2.25, 'lin'], [6.5, 1.42, 'in'], [6.6, 1.29, 'out'], [6.85, 1.0], [7.2, .84], [7.48, .9], [7.62, 1.47], [8.56, 1.53, 'lin']]);
+  const cx = kf(t, [[4.28, 190], [4.4, 201, 'out'], [5.44, 283, 'lin'], [5.4401, 281, 'step'], [6.38, 277, 'lin'], [6.6, 362], [6.85, 378], [8.56, 378]]);
+  const cy = kf(t, [[4.28, 955], [4.4, 956], [5.44, 961, 'lin'], [5.4401, 408, 'step'], [6.38, 425, 'lin'], [6.6, 636], [6.85, 672], [7.2, 674], [7.48, 672], [7.62, 644], [8.56, 640, 'lin']]);
+  cam(Dw, cx, cy, z, 0);
+  blur(Dw, kf(t, [[4.28, 9], [4.38, 0]]) + kf(t, [[5.44, 0], [5.4401, 9, 'step'], [5.56, 0]]) + kf(t, [[6.38, 0], [6.46, 7], [6.58, 0]]));
+  const idx = kf(t, [[5.44, 0], [5.4401, 1, 'step'], [6.42, 1], [6.62, 2], [6.95, 2], [7.08, 3], [7.48, 3], [7.62, 4]]);
+  strip.style.transform = `translateX(${-idx * 566}px)`;
+  const act = Math.round(idx);
+  dots.forEach((d, i) => { d.style.background = i === act ? '#2f7cf6' : '#cfd1d6'; d.style.transform = `scale(${i === act ? 1.2 : .85})`; });
+  // header
+  whenTxt.textContent = 'when I do'.slice(0, t < 5.44 ? 9 : cnt(t, [[5.75, 1], [5.78, 2], [5.81, 3], [5.85, 4], [5.88, 6], [5.95, 8], [6.0, 9]]));
+  const aS = t < 5.44 ? 1 : kf(t, [[5.5, .7], [5.7, 1, 'out']]);
+  avWrap.style.transform = `scale(${aS})`;
+  avRing.style.transform = `scale(${aS})`;
+  avRing.style.opacity = t < 5.44 ? 0 : kf(t, [[5.72, 0], [5.8, 1], [6.2, 1], [6.4, 0]]);
+  // caption typing
+  const n = t >= 5.3 ? 18 : cnt(t, [[4.42, 0], [4.46, 1], [4.5, 3], [4.6, 7], [4.7, 10], [4.78, 11], [5.0, 13], [5.1, 15], [5.2, 18]]);
+  capTxt.textContent = 'Want you to see it'.slice(0, n);
+  capCur.style.opacity = (t > 4.36 && t < 5.36 && (Math.floor((t - 4.36) / .25) % 2 === 0 || n < 18)) ? 1 : 0;
+  const liked = t > 4.36 && t < 4.56;
+  heart.innerHTML = ICO.heart(liked ? '#ff3040' : null);
+  heart.style.transform = `scale(${liked ? kf(t, [[4.36, .8], [4.44, 1.15, 'out'], [4.56, 1]]) : 1})`;
+}
+
+/* ============================================================
+   SCENE E — chat "God knows" / "I do." (8.55 – 11.79)
+   ============================================================ */
+const Ebg = 'radial-gradient(ellipse 62% 40% at 52% 50%, #383a74 0%, #2a2c52 30%, #1d1f33 60%, #141519 100%)';
+const Esc = mk(stage, 'scene', `background:${Ebg}`);
+const Ew = mk(Esc, 'world');
+function msg(Y) {
+  const g = mk(Ew, 'abs', 'left:0;top:0');
+  mk(g, 'abs', `left:${185 - 88}px;top:${Y - 88}px;width:176px;height:176px;border-radius:50%;background:#555 url('${AV}') center/cover;box-shadow:0 0 0 2px rgba(255,255,255,.08),0 0 40px rgba(150,150,255,.18)`);
+  const h = mk(g, 'abs chat-txt', `left:312px;top:${Y - 22}px;transform:translateY(-62%);display:flex;align-items:baseline;white-space:pre`,
+    `<span style="font-size:66px;font-weight:700">Rajaska</span><span style="font-size:44px;font-weight:500;color:#8b8d9b;margin-left:28px;text-shadow:none">11:19 AM</span>`);
+  const tx = mk(g, 'abs chat-txt', `left:315px;top:${Y + 66}px;transform:translateY(-50%);font-size:84px;font-weight:400;white-space:pre;display:flex;align-items:center;height:110px`);
+  const tt = mk(tx, '', '');
+  const cur = mk(tx, '', 'width:5px;height:80px;background:#f2f2f8;margin-left:4px;opacity:0');
+  return {g, tt, cur};
+}
+const m1 = msg(-3), m2 = msg(552);
+const bar = mk(Esc, 'abs', 'left:0;bottom:0;width:1080px;height:62px;background:#1b1c21;border-top:1px solid #26272d');
+bar.innerHTML = [35, 81, 127].map((x, i) => `<div class="abs" style="left:${x - 17}px;top:12px;width:34px;height:34px;border-radius:50%;background:#2b2c33;color:#c9cad2;display:flex;align-items:center;justify-content:center;font-size:${i ? 13 : 24}px;line-height:1">${['+', '⠿', '▭'][i]}</div>`).join('') +
+  `<div class="abs" style="left:157px;top:10px;width:858px;height:40px;border-radius:20px;background:#2b2c33"></div>
+   <div class="abs" style="left:982px;top:21px;width:18px;height:18px;border-radius:50%;background:#c9cad2"></div>
+   <div class="abs" style="left:1028px;top:12px;width:34px;height:34px;border-radius:50%;background:#2b2c33"></div>
+   <div class="abs" style="left:1041px;top:20px;width:8px;height:13px;border-radius:4px;border:2px solid #c9cad2;box-sizing:border-box"></div>`;
+
+function renderE(t) {
+  const on = t >= 8.55 && t < 11.79; show(Esc, on); if (!on) return;
+  const z = kf(t, [[8.72, .8], [8.86, 1.05, 'out'], [9.4, 1.05], [9.6, 1.3], [10.0, 1.4], [10.1, 1.25, 'lin'], [10.3, 1.0, 'out'], [10.75, 1.0], [10.88, 2.0, 'out'], [11.55, 2.0, 'lin'], [11.72, 1.55]]);
+  const cx = kf(t, [[8.72, 515], [9.4, 515], [9.6, 657], [10.0, 673], [10.1, 606, 'in'], [10.3, 540, 'out'], [10.4, 531], [10.75, 531], [10.88, 498, 'out'], [11.55, 498], [11.72, 520]]);
+  const cy = kf(t, [[8.72, -40], [8.9, -24], [9.4, -24], [9.6, 21], [10.0, 52], [10.1, 313, 'in'], [10.3, 540, 'out'], [10.4, 574], [10.75, 574], [10.88, 572, 'out'], [11.72, 560]]);
+  const r = kf(t, [[9.4, 0], [9.6, -6], [10.0, -7, 'lin'], [10.2, 3], [10.4, 0]]);
+  cam(Ew, cx, cy, z, r);
+  blur(Ew, kf(t, [[8.72, 10], [8.84, 0]]) + kf(t, [[10.76, 0], [10.83, 6], [10.92, 0]]));
+  m1.g.style.opacity = kf(t, [[8.72, 0], [8.79, 1]]);
+  m1.tt.textContent = 'God knows'.slice(0, cnt(t, [[8.88, 1], [8.92, 2], [8.98, 3], [9.0, 5], [9.1, 6], [9.2, 7], [9.3, 8], [9.45, 9]]));
+  m2.g.style.opacity = kf(t, [[10.15, 0], [10.28, 1]]);
+  const n2 = cnt(t, [[10.85, 1], [10.9, 3], [11.0, 4], [11.1, 5]]);
+  m2.tt.textContent = 'I do.'.slice(0, n2);
+  m2.cur.style.opacity = (t > 10.33 && n2 === 0 && Math.floor((t - 10.33) / .2) % 2 === 0) ? 1 : 0;
+  m2.cur.style.width = '5px';
+}
+
+/* ---------- letterbox, flash ---------- */
+const flash = mk(stage, 'abs', 'left:0;top:0;width:1080px;height:1920px;background:#fff;z-index:60;display:none');
+function renderFX(t) {
+  let top = 0, bot = 0;
+  if (t >= 2.9 && t < 4.0) {
+    top = kf(t, [[2.95, 0], [3.05, 12], [3.8, 60], [3.92, 60], [3.98, 0]]);
+    bot = kf(t, [[3.05, 0], [3.2, 20], [3.8, 60], [3.92, 60], [3.98, 0]]);
+  }
+  if (t >= 10.8 && t < 11.79) top = bot = kf(t, [[10.82, 0], [10.95, 125, 'out'], [11.58, 125], [11.72, 40]]);
+  lbT.style.height = top + 'px'; lbB.style.height = bot + 'px';
+  show(flash, t >= 11.79 && t < 11.84);
+}
+
+function render(t) { renderA(t); renderB(t); renderC(t); renderD(t); renderE(t); renderFX(t); }
+window.render = render;
+window.DURATION = 12.416;
+
+window.ready = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...new Set([...PH, AV])].filter(Boolean).map(src => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = src; })));
+  render(0);
+  return true;
+})();
+
+// Preview di browser (tanpa render.py): putar berulang, skala menyesuaikan layar
+if (!window.CFG || !window.CFG.renderMode) {
+  const fit = () => { const s = Math.min(innerWidth / 1080, innerHeight / 1920); stage.style.transform = `scale(${s})`; stage.style.left = (innerWidth - 1080 * s) / 2 + 'px'; };
+  addEventListener('resize', fit); fit();
+  const t0 = performance.now();
+  const loop = () => { render(((performance.now() - t0) / 1000) % window.DURATION); requestAnimationFrame(loop); };
+  window.ready.then(loop);
+}
+</script>
+</body>
+</html>

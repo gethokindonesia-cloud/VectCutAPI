@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Render template "I'll remember - when I do" ke MP4 9:16 (1080x1920, 60fps).
+
+Contoh:
+  python render.py --photos foto1.jpg foto2.jpg foto3.jpg foto4.jpg foto5.jpg \
+                   --avatar profil.jpg --audio video_asli.mp4 --out hasil.mp4
+
+  --photos  1 sampai 5 foto (urutan slide postingan). Kalau kurang dari 5,
+            foto diulang. Cukup 1 foto juga bisa.
+  --avatar  foto profil bulat (opsional, default = foto ke-2 / foto pertama).
+  --audio   file lagu atau video asli (audionya diambil apa adanya).
+
+Butuh: pip install playwright numpy pillow  (+ `playwright install chromium`), ffmpeg.
+"""
+import argparse
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+HERE = pathlib.Path(__file__).resolve().parent
+W, H = 1080, 1920
+DURATION = 12.416
+
+# (mulai, selesai, shutter detik) -> motion blur dengan sub-frame
+BLUR_WINDOWS = [
+    (0.16, 0.32, 1 / 30), (0.90, 1.16, 1 / 30), (2.18, 2.62, 1 / 24), (3.04, 3.30, 1 / 40),
+    (4.27, 4.42, 1 / 30), (5.46, 5.60, 1 / 40), (6.37, 6.68, 1 / 30), (6.93, 7.10, 1 / 40),
+    (7.46, 7.66, 1 / 30), (8.72, 8.86, 1 / 40), (9.98, 10.36, 1 / 30), (10.74, 10.92, 1 / 30),
+    (11.55, 11.74, 1 / 40),
+]
+SUBFRAMES = 6
+
+
+def shutter_for(t):
+    for a, b, s in BLUR_WINDOWS:
+        if a <= t <= b:
+            return s
+    return 0.0
+
+
+def vsmear(img, p, rng):
+    """Transisi glitch 'garis vertikal' (5.4s): kolom-kolom ditarik vertikal."""
+    out = img.astype(np.float32)
+    y0 = int(H * (0.35 + 0.3 * rng.random()))
+    row = out[y0:y0 + 1]
+    x = 0
+    while x < W:
+        w = int(rng.integers(12, 90))
+        if rng.random() < 0.55:
+            a = min(1.0, 0.4 + p)
+            out[:, x:x + w] = out[:, x:x + w] * (1 - a) + row[:, x:x + w] * a
+        x += w
+    return out.clip(0, 255).astype(np.uint8)
+
+
+def rgb_smear(img, p):
+    """Transisi glitch RGB + smear horizontal (8.5s)."""
+    f = img.astype(np.float32)
+    k = max(1, int(8 + 90 * p))
+    cs = np.cumsum(np.pad(f, ((0, 0), (k, 0), (0, 0)), mode='edge'), axis=1)
+    sm = (cs[:, k:] - cs[:, :-k]) / k
+    d = int(10 + 40 * p)
+    out = sm.copy()
+    out[:, :, 0] = np.roll(sm[:, :, 0], d, axis=1)
+    out[:, :, 2] = np.roll(sm[:, :, 2], -d, axis=1)
+    out = out * (1 - 0.35 * p) + 255 * 0.35 * p * (np.sin(np.arange(H) / 3.0)[:, None, None] > 0.6)
+    return out.clip(0, 255).astype(np.uint8)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--photos', nargs='+', required=True)
+    ap.add_argument('--avatar')
+    ap.add_argument('--audio', help='lagu / video asli (audio dipakai apa adanya)')
+    ap.add_argument('--out', default='hasil_9x16.mp4')
+    ap.add_argument('--fps', type=int, default=60)
+    ap.add_argument('--crf', type=int, default=16)
+    ap.add_argument('--grain', type=float, default=4.0, help='intensitas grain (0 = mati)')
+    ap.add_argument('--start', type=float, default=0.0, help='debug: mulai detik ke-')
+    ap.add_argument('--end', type=float, default=DURATION, help='debug: selesai detik ke-')
+    ap.add_argument('--chromium', default=os.environ.get('CHROMIUM_PATH'), help='path chromium (opsional)')
+    a = ap.parse_args()
+
+    def uri(p):
+        q = pathlib.Path(p).expanduser().resolve()
+        if not q.exists():
+            sys.exit(f'File tidak ditemukan: {p}')
+        return q.as_uri()
+
+    cfg = {'photos': [uri(p) for p in a.photos], 'avatar': uri(a.avatar) if a.avatar else None, 'renderMode': True}
+
+    nframes = int(round((a.end - a.start) * a.fps))
+    out = pathlib.Path(a.out).resolve()
+    cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
+           '-r', str(a.fps), '-i', '-']
+    if a.audio:
+        cmd += ['-ss', str(a.start), '-t', str(a.end - a.start), '-i', str(pathlib.Path(a.audio).resolve()),
+                '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k']
+    cmd += ['-c:v', 'libx264', '-preset', 'slow', '-crf', str(a.crf), '-pix_fmt', 'yuv420p',
+            '-movflags', '+faststart', '-shortest', str(out)]
+    ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    rng = np.random.default_rng(7)
+    grains = [rng.normal(0, a.grain, (H // 2, W // 2, 1)).repeat(2, 0).repeat(2, 1).astype(np.float32)
+              for _ in range(6)] if a.grain > 0 else None
+
+    launch = {'args': ['--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none']}
+    if a.chromium:
+        launch['executable_path'] = a.chromium
+    elif os.path.exists('/opt/pw-browsers/chromium'):
+        launch['executable_path'] = '/opt/pw-browsers/chromium'
+
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(**launch)
+        page = br.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
+        page.add_init_script(f'window.CFG = {json.dumps(cfg)};')
+        page.goto((HERE / 'template.html').as_uri())
+        page.evaluate('window.ready')
+
+        def shot(t):
+            page.evaluate(f'render({t:.5f})')
+            png = page.screenshot(type='png', clip={'x': 0, 'y': 0, 'width': W, 'height': H})
+            return np.asarray(Image.open(io.BytesIO(png)).convert('RGB'))
+
+        for i in range(nframes):
+            t = a.start + i / a.fps
+            s = shutter_for(t)
+            if s > 0:
+                acc = np.zeros((H, W, 3), np.float32)
+                for k in range(SUBFRAMES):
+                    acc += shot(t - s / 2 + s * k / (SUBFRAMES - 1))
+                img = (acc / SUBFRAMES).astype(np.uint8)
+            else:
+                img = shot(t)
+            if 5.38 <= t < 5.47:
+                img = vsmear(img, (t - 5.38) / 0.09, rng)
+            if 8.47 <= t < 8.56:
+                img = rgb_smear(img, (t - 8.47) / 0.09)
+            if grains is not None and t < 11.84:
+                img = (img.astype(np.float32) + grains[i % len(grains)]).clip(0, 255).astype(np.uint8)
+            ff.stdin.write(img.tobytes())
+            if i % 60 == 0:
+                print(f'frame {i}/{nframes}  t={t:.2f}s', flush=True)
+        br.close()
+    ff.stdin.close()
+    ff.wait()
+    print('Selesai:', out)
+
+
+if __name__ == '__main__':
+    main()
