@@ -32,10 +32,14 @@ DURATION = 12.416
 # Gerakan elemen (bukan kamera) -> daftar manual di bawah: (mulai, selesai).
 SHUTTER = 0.75          # bagian dari 1 frame (0.75 = shutter 270 derajat)
 PX_PER_SUB = 2.0        # 1 sub-frame tiap 2 px gerakan -> blur halus & konsisten antar frame
-ELEMENT_WINDOWS = [(0.15, 0.34), (3.04, 3.28), (6.36, 6.58), (6.92, 7.10), (7.44, 7.64), (8.555, 8.63)]
+CUTS = [2.47, 4.295, 5.44, 8.63, 11.81]   # sub-frame blur tidak boleh melewati potongan adegan
+ELEMENT_WINDOWS = [(0.15, 0.5), (3.08, 3.36)]
+NO_BLUR = [(8.53, 8.63)]  # glitch sebelum chat: di video asli tajam (tanpa blur gerak)
 
 
 def blur_plan(t, cam_speed, fps):
+    if any(a <= t < b for a, b in NO_BLUR):
+        return (0.0, 1)
     speed = cam_speed * SHUTTER
     if any(a <= t <= b for a, b in ELEMENT_WINDOWS):
         speed = max(speed, 40.0)
@@ -43,32 +47,61 @@ def blur_plan(t, cam_speed, fps):
     return (SHUTTER / fps, n) if n >= 2 else (0.0, 1)
 
 
-def vsmear(img, p, rng):
-    """Transisi glitch 'garis vertikal' (5.4s): kolom-kolom ditarik vertikal."""
+VS_ROW = 990            # baris sumber garis (setinggi caption, frame 324)
+VS_TOP = 780            # garis hanya di bawah baris ini (seperti video asli)
+_vs = {}
+
+
+def vsmear(img, f, rng):
+    """Glitch 'garis vertikal' frame 324-329: kolom-kolom di bagian bawah ditarik ke bawah
+    dari satu baris caption (diambil sebelum potongan, jadi garis putih/abu tetap ada sesudahnya)."""
+    if 'row' not in _vs:
+        _vs['row'] = img[VS_ROW:VS_ROW + 1].astype(np.float32)
+        bands, x = [], 0
+        while x < W:
+            w = int(rng.integers(6, 60))
+            if rng.random() < 0.5:
+                bands.append((x, w, 0.5 + 0.5 * rng.random()))
+            x += w
+        _vs['bands'] = bands
+    p = float(np.interp(f, [323.5, 324.5, 325.5, 326.5, 327.5, 328.5, 329.5], [0, .35, .8, .85, .7, .45, 0]))
     out = img.astype(np.float32)
-    y0 = int(H * (0.35 + 0.3 * rng.random()))
-    row = out[y0:y0 + 1]
-    x = 0
-    while x < W:
-        w = int(rng.integers(12, 90))
-        if rng.random() < 0.55:
-            a = min(1.0, 0.4 + p)
-            out[:, x:x + w] = out[:, x:x + w] * (1 - a) + row[:, x:x + w] * a
-        x += w
+    ramp = np.clip((np.arange(H - VS_TOP) / 160.0), 0, 1)[:, None, None]
+    for x, w, a in _vs['bands']:
+        k = a * p * ramp
+        out[VS_TOP:, x:x + w] = out[VS_TOP:, x:x + w] * (1 - k) + _vs['row'][:, x:x + w] * k
     return out.clip(0, 255).astype(np.uint8)
 
 
-def rgb_smear(img, p):
-    """Transisi glitch RGB + smear horizontal (8.5s)."""
-    f = img.astype(np.float32)
-    k = max(1, int(8 + 90 * p))
-    cs = np.cumsum(np.pad(f, ((0, 0), (k, 0), (0, 0)), mode='edge'), axis=1)
-    sm = (cs[:, k:] - cs[:, :-k]) / k
-    d = int(10 + 40 * p)
-    out = sm.copy()
-    out[:, :, 0] = np.roll(sm[:, :, 0], d, axis=1)
-    out[:, :, 2] = np.roll(sm[:, :, 2], -d, axis=1)
-    out = out * (1 - 0.35 * p) + 255 * 0.35 * p * (np.sin(np.arange(H) / 3.0)[:, None, None] > 0.6)
+_wg = {}
+
+
+def wave_glitch(img, f):
+    """Glitch frame 514-517 (8.56s): tiap baris digeser horizontal membentuk gerigi/gelombang,
+    tepi warna merah/ungu, makin terang, dan di frame terakhir ada smear horizontal."""
+    k = float(np.interp(f, [513.5, 514, 515, 516, 517, 517.5], [0, 8, 11, 14, 16, 16]))
+    gain = float(np.interp(f, [515, 516, 517], [1.0, 1.15, 1.32]))
+    y = np.arange(H)
+    ph = 0.37 * f
+    if 'noise' not in _wg:
+        r = np.random.default_rng(11)
+        n = r.normal(0, 1, H + 64)
+        _wg['noise'] = np.convolve(n, np.ones(9) / 9, mode='same')[:H] * 2.2
+        _wg['ph'] = np.repeat(r.random(H // 48 + 1), 48)[:H]
+    tri = 2 * np.abs(((y / 30.0 + _wg['ph'] + ph) % 1.0) - 0.5) * 2 - 1   # gigi gergaji tak beraturan
+    dx = k * (0.55 * tri + 0.45 * np.clip(_wg['noise'], -1.5, 1.5) + 0.3 * np.sin(2 * np.pi * y / 230.0 + 1.7 * f))
+    src = img.astype(np.float32)
+    out = np.empty_like(src)
+    xs = np.arange(W)
+    for c, off in ((0, 4), (1, 0), (2, -4)):                          # R & B sedikit bergeser -> tepi merah/ungu
+        sh = np.rint(dx + off * (k / 30.0)).astype(int)
+        idx = np.clip(xs[None, :] - sh[:, None], 0, W - 1)
+        out[:, :, c] = np.take_along_axis(src[:, :, c], idx, axis=1)
+    if f >= 516.5:                                                     # smear horizontal di frame terakhir
+        kk = 25
+        cs = np.cumsum(np.pad(out, ((0, 0), (kk, 0), (0, 0)), mode='edge'), axis=1)
+        out = (cs[:, kk:] - cs[:, :-kk]) / kk
+    out = (out - 128) * gain + 128 + 18 * (gain - 1) / 0.32
     return out.clip(0, 255).astype(np.uint8)
 
 
@@ -178,14 +211,18 @@ def main():
             if s > 0:
                 acc = np.zeros((H, W, 3), np.float32)
                 for k in range(n):
-                    acc += shot(t - s / 2 + s * k / (n - 1))
+                    ts = t - s / 2 + s * k / (n - 1)
+                    for c in CUTS:
+                        if ts < c <= t: ts = c
+                        elif t < c <= ts: ts = c - 1e-4
+                    acc += shot(ts)
                 img = (acc / n).astype(np.uint8)
             else:
                 img = shot(t)
-            if 5.39 <= t < 5.44:          # frame 324-326 (sama dengan video asli)
-                img = vsmear(img, (t - 5.39) / 0.05, rng)
-            if 8.555 <= t < 8.63:         # frame 514-517
-                img = rgb_smear(img, (t - 8.555) / 0.075)
+            if 323.5 <= t * 60 < 329.5:   # frame 324-329 (sama dengan video asli)
+                img = vsmear(img, t * 60, rng)
+            if 513.5 <= t * 60 < 517.5:   # frame 514-517 (sama dengan video asli)
+                img = wave_glitch(img, t * 60)
             if grains is not None and t < 11.86:
                 img = (img.astype(np.float32) + grains[i % len(grains)]).clip(0, 255).astype(np.uint8)
             ff.stdin.write(img.tobytes())
