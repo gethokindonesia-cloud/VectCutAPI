@@ -28,20 +28,19 @@ HERE = pathlib.Path(__file__).resolve().parent
 W, H = 1080, 1920
 DURATION = 12.416
 
-# (mulai, selesai, shutter detik, jumlah sub-frame) -- gerakan cepat butuh sub-frame lebih banyak
-BLUR_WINDOWS = [
-    (0.16, 0.32, 1 / 30, 8), (0.90, 1.16, 1 / 30, 12), (2.18, 2.62, 1 / 24, 16), (3.04, 3.30, 1 / 40, 8),
-    (4.27, 4.42, 1 / 30, 8), (5.46, 5.60, 1 / 40, 8), (6.37, 6.68, 1 / 30, 10), (6.93, 7.10, 1 / 40, 8),
-    (7.46, 7.66, 1 / 30, 10), (8.72, 8.86, 1 / 40, 8), (9.98, 10.36, 1 / 30, 16), (10.74, 10.92, 1 / 30, 10),
-    (11.55, 11.74, 1 / 40, 8),
-]
+# Motion blur: kamera -> otomatis dari kecepatan kamera (window.camSpeed di template).
+# Gerakan elemen (bukan kamera) -> daftar manual di bawah: (mulai, selesai).
+SHUTTER = 0.75          # bagian dari 1 frame (0.75 = shutter 270 derajat)
+PX_PER_SUB = 4.0        # 1 sub-frame tiap 4 px gerakan -> blur halus tanpa bayangan ganda
+ELEMENT_WINDOWS = [(0.15, 0.34), (3.04, 3.28), (6.36, 6.58), (6.92, 7.10), (7.44, 7.64)]
 
 
-def shutter_for(t):
-    for a, b, s, n in BLUR_WINDOWS:
-        if a <= t <= b:
-            return s, n
-    return 0.0, 1
+def blur_plan(t, cam_speed, fps):
+    speed = cam_speed * SHUTTER
+    if any(a <= t <= b for a, b in ELEMENT_WINDOWS):
+        speed = max(speed, 40.0)
+    n = int(min(24, np.ceil(speed / PX_PER_SUB)))
+    return (SHUTTER / fps, n) if n >= 2 else (0.0, 1)
 
 
 def vsmear(img, p, rng):
@@ -135,7 +134,7 @@ def main():
 
         for i in range(nframes):
             t = a.start + i / a.fps
-            s, n = shutter_for(t)
+            s, n = blur_plan(t, page.evaluate(f'camSpeed({t:.5f})'), a.fps)
             if s > 0:
                 acc = np.zeros((H, W, 3), np.float32)
                 for k in range(n):
