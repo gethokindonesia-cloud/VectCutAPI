@@ -164,10 +164,10 @@ function camA(t) {
   if (t < 26 / 60) return [kf(t, [[0, 266], [.1, 266], [.3, s[0], 'io']]), kf(t, [[0, 227], [.1, 227], [.3, s[1], 'io']]),
     kf(t, [[0, .9], [.1, 1.0, 'out'], [.2, 1.2, 'in'], [.3, .97, 'out'], [26 / 60, s[2], 'lin']]), s[3]];
   if (t <= 57 / 60) return trk('A', t);
-  return [kf(t, [[.95, e[0]], [1.0, 543, 'in']]), kf(t, [[.95, e[1]], [1.0, 525, 'in']]), kf(t, [[.95, e[2]], [1.03, 7.5, 'in']]), e[3]];
+  return [kf(t, [[.95, e[0]], [1.017, 543, 'in']]), kf(t, [[.95, e[1]], [1.017, 525, 'in']]), kf(t, [[.95, e[2]], [1.047, 7.5, 'in']]), e[3]];
 }
 function renderA(t) {
-  const on = t < 1.03; show(A, on); if (!on) return;
+  const on = t < 1.047; show(A, on); if (!on) return;
   const [cx, cy, z, r] = camA(t);
   cam(Aw, cx, cy, z, r);
   blur(Aw, kf(t, [[.15, 0], [.21, 7], [.3, 0]]));
@@ -179,7 +179,7 @@ function renderA(t) {
     else { s = kf(t, [[ic.d, 0], [ic.d + .1, 1.12, 'out'], [ic.d + .2, 1]]); o = kf(t, [[ic.d, 0], [ic.d + .05, 1]]); }
     let rot = 0, extra = 1;
     if (ic === calI) {
-      rot = kf(t, [[.3, 0], [.5, -10, 'out'], [.82, -10], [.92, -20], [1.03, -90, 'in']]);
+      rot = kf(t, [[.3, 0], [.5, -10, 'out'], [.82, -10], [.937, -20], [1.047, -90, 'in']]);
       extra = kf(t, [[.3, 1], [.5, 1.08], [.82, 1.08], [.92, 1.2]]);
     }
     ic.el.style.transform = `rotate(${rot}deg) scale(${s * extra})`;
@@ -215,11 +215,11 @@ const title = mk(Bw, 'abs', 'left:121px;top:257px;transform:translateY(-50%);fon
 const titleL = [...'DECEMBER'].map(ch => mk(title, '', 'display:inline-block', ch));
 
 function renderB(t) {
-  const on = t >= .97 && t < 2.47; show(B, on); if (!on) return;
-  B.style.opacity = kf(t, [[.97, 0], [1.01, 1]]);
+  const on = t >= .987 && t < 2.47; show(B, on); if (!on) return;
+  B.style.opacity = kf(t, [[.987, 0], [1.027, 1]]);
   // "Tue 1" besar
   tue.style.opacity = kf(t, [[1.15, 1], [1.28, 0]]);
-  tueIn.style.transform = `rotate(${kf(t, [[1.0, -90], [1.08, -25, 'out'], [1.14, 0, 'out']])}deg) scale(${kf(t, [[1.0, 1.7], [1.1, 1.0, 'out'], [1.18, 1.0], [1.3, 1.3]])})`;
+  tueIn.style.transform = `rotate(${kf(t, [[1.017, -90], [1.097, -25, 'out'], [1.157, 0, 'out']])}deg) scale(${kf(t, [[1.017, 1.7], [1.117, 1.0, 'out'], [1.18, 1.0], [1.3, 1.3]])})`;
   // grid + camera
   const [cx, cy, z, r] = trk('B', Math.max(t, 1.2));
   cam(Bw, cx, cy, z, r);
@@ -311,11 +311,17 @@ mk(ig, 'abs', 'left:12px;top:1005px;width:732px;height:1px;background:#ececee');
 const navAv = mk(ig, 'abs', `left:${633 - 14}px;top:${1032 - 14}px;width:28px;height:28px;border-radius:50%;background:#ccc url('${AV}') center/cover;box-shadow:0 0 0 1.5px #fff`);
 mk(navAv, 'abs', 'right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#ff3040;border:1.5px solid #fff');
 
+function camD(t) {
+  if (t < 5.44) return trk('D1', t);
+  const c = trk('D2', t);
+  if (t < 5.583) return [c[0], c[1], c[2] * kf(t, [[5.44, 2.3], [5.583, 1, 'out']]), c[3]];
+  return c;
+}
 function renderD(t) {
-  const on = t >= 4.28 && t < 8.56; show(D, on); if (!on) return;
-  const [cx, cy, z, r] = t < 5.44 ? trk('D1', t) : trk('D2', t);
+  const on = t >= 4.295 && t < 8.63; show(D, on); if (!on) return;
+  const [cx, cy, z, r] = camD(t);
   cam(Dw, cx, cy, z, r);
-  blur(Dw, kf(t, [[4.28, 9], [4.38, 0]]) + kf(t, [[5.44, 0], [5.4401, 9, 'step'], [5.56, 0]]) + kf(t, [[6.38, 0], [6.46, 7], [6.58, 0]]));
+  blur(Dw, kf(t, [[4.295, 9], [4.39, 0]]) + kf(t, [[5.44, 0], [5.4401, 18, 'step'], [5.58, 0, 'out']]) + kf(t, [[6.38, 0], [6.46, 7], [6.58, 0]]));
   const idx = kf(t, [[5.44, 0], [5.4401, 1, 'step'], [6.38, 1], [6.55, 2], [6.94, 2], [7.08, 3], [7.46, 3], [7.62, 4]]);
   strip.style.transform = `translateX(${-idx * 566}px)`;
   const act = Math.round(idx);
@@ -360,7 +366,7 @@ bar.innerHTML = [35, 81, 127].map((x, i) => `<div class="abs" style="left:${x - 
    <div class="abs" style="left:1041px;top:20px;width:8px;height:13px;border-radius:4px;border:2px solid #c9cad2;box-sizing:border-box"></div>`;
 
 function renderE(t) {
-  const on = t >= 8.55 && t < 11.79; show(Esc, on); if (!on) return;
+  const on = t >= 8.63 && t < 11.81; show(Esc, on); if (!on) return;
   const [cx, cy, z, r] = trk('E', t);
   cam(Ew, cx, cy, z, r);
   blur(Ew, kf(t, [[8.72, 10], [8.84, 0]]) + kf(t, [[10.76, 0], [10.83, 6], [10.92, 0]]));
@@ -381,23 +387,23 @@ function renderFX(t) {
     top = kf(t, [[2.95, 0], [3.05, 12], [3.8, 60], [3.92, 60], [3.98, 0]]);
     bot = kf(t, [[3.05, 0], [3.2, 20], [3.8, 60], [3.92, 60], [3.98, 0]]);
   }
-  if (t >= 10.8 && t < 11.79) top = bot = kf(t, [[10.82, 0], [10.95, 125, 'out'], [11.58, 125], [11.72, 40]]);
+  if (t >= 10.8 && t < 11.81) top = bot = kf(t, [[10.82, 0], [10.95, 125, 'out'], [11.58, 125], [11.72, 40]]);
   lbT.style.height = top + 'px'; lbB.style.height = bot + 'px';
-  show(flash, t >= 11.79 && t < 11.84);
+  show(flash, t >= 11.81 && t < 11.86);
 }
 
 function camAt(t) {
-  if (t < 1.03) return camA(t);
-  if (t < 2.47) return t < .97 ? null : trk('B', Math.max(t, 1.2));
-  if (t < 4.33) return trk('C', t);
-  if (t < 8.56) return t < 5.44 ? trk('D1', t) : trk('D2', t);
-  if (t < 11.79) return trk('E', t);
+  if (t < 1.047) return camA(t);
+  if (t < 2.47) return t < .987 ? null : trk('B', Math.max(t, 1.2));
+  if (t < 4.295) return trk('C', t);
+  if (t < 8.63) return camD(t);
+  if (t < 11.81) return trk('E', t);
   return null;
 }
 // perpindahan maksimum (piksel layar) dalam 1 frame -> dipakai render.py untuk motion blur otomatis
 window.camSpeed = (t, dt = 1 / 60) => {
   const a = camAt(t), b = camAt(t + dt);
-  if (!a || !b || (t < 2.47) !== (t + dt < 2.47) || (t < 4.33) !== (t + dt < 4.33) || (t < 5.44) !== (t + dt < 5.44) || (t < 8.56) !== (t + dt < 8.56)) return 0;
+  if (!a || !b || (t < 2.47) !== (t + dt < 2.47) || (t < 4.295) !== (t + dt < 4.295) || (t < 5.44) !== (t + dt < 5.44) || (t < 8.63) !== (t + dt < 8.63)) return 0;
   const toW = (c, x, y) => { const r = -c[3] * Math.PI / 180, dx = (x - 540) / c[2], dy = (y - 960) / c[2];
     return [c[0] + dx * Math.cos(r) - dy * Math.sin(r), c[1] + dx * Math.sin(r) + dy * Math.cos(r)]; };
   const toS = (c, w) => { const r = c[3] * Math.PI / 180, dx = (w[0] - c[0]) * c[2], dy = (w[1] - c[1]) * c[2];

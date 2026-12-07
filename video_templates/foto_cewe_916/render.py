@@ -32,7 +32,7 @@ DURATION = 12.416
 # Gerakan elemen (bukan kamera) -> daftar manual di bawah: (mulai, selesai).
 SHUTTER = 0.75          # bagian dari 1 frame (0.75 = shutter 270 derajat)
 PX_PER_SUB = 4.0        # 1 sub-frame tiap 4 px gerakan -> blur halus tanpa bayangan ganda
-ELEMENT_WINDOWS = [(0.15, 0.34), (3.04, 3.28), (6.36, 6.58), (6.92, 7.10), (7.44, 7.64)]
+ELEMENT_WINDOWS = [(0.15, 0.34), (3.04, 3.28), (6.36, 6.58), (6.92, 7.10), (7.44, 7.64), (8.555, 8.63)]
 
 
 def blur_plan(t, cam_speed, fps):
@@ -142,11 +142,11 @@ def main():
                 img = (acc / n).astype(np.uint8)
             else:
                 img = shot(t)
-            if 5.38 <= t < 5.47:
-                img = vsmear(img, (t - 5.38) / 0.09, rng)
-            if 8.47 <= t < 8.56:
-                img = rgb_smear(img, (t - 8.47) / 0.09)
-            if grains is not None and t < 11.84:
+            if 5.39 <= t < 5.44:          # frame 324-326 (sama dengan video asli)
+                img = vsmear(img, (t - 5.39) / 0.05, rng)
+            if 8.555 <= t < 8.63:         # frame 514-517
+                img = rgb_smear(img, (t - 8.555) / 0.075)
+            if grains is not None and t < 11.86:
                 img = (img.astype(np.float32) + grains[i % len(grains)]).clip(0, 255).astype(np.uint8)
             ff.stdin.write(img.tobytes())
             if i % 60 == 0:
