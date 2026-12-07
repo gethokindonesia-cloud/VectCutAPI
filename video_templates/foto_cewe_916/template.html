@@ -419,7 +419,7 @@ function renderD(t) {
 /* ============================================================
    SCENE E — chat "God knows" / "I do." (8.55 – 11.79)
    ============================================================ */
-const Ebg = 'radial-gradient(ellipse 62% 40% at 52% 50%, #383a74 0%, #2a2c52 30%, #1d1f33 60%, #141519 100%)';
+const Ebg = 'radial-gradient(ellipse 62% 40% at 52% 50%, #313250 0%, #252638 30%, #191b23 60%, #131418 100%)';
 const Esc = mk(stage, 'scene', `background:${Ebg}`);
 const Ew = mk(Esc, 'world');
 const fitNames = [];
@@ -435,11 +435,20 @@ function msg(Y) {
   fitNames.push(() => { const w = nm.getBoundingClientRect().width / (g.getBoundingClientRect().width ? 1 : 1);
     const target = ref.offsetWidth, natural = nm.offsetWidth; if (natural > target) nm.style.fontSize = (66 * target / natural).toFixed(2) + 'px'; });
   const tx = mk(g, 'abs chat-txt', `left:315px;top:${Y + 66}px;transform:translateY(-50%);font-size:84px;font-weight:400;white-space:pre;display:flex;align-items:center;height:110px`);
-  const tt = mk(tx, '', '');
+  const tt = mk(tx, '', 'white-space:pre');
   const cur = mk(tx, '', 'width:5px;height:80px;background:#f2f2f8;margin-left:4px;opacity:0');
-  return {g, tt, cur};
+  return {g, tt, cur, time: h.lastChild, ch: []};
 }
 const m1 = msg(-3), m2 = msg(552);
+m1.ch = [...'God knows'].map(c => mk(m1.tt, '', 'display:inline', c));
+m2.ch = [...'I do.'].map(c => mk(m2.tt, '', 'display:inline', c));
+// frame munculnya tiap huruf (diukur dari video asli)
+const GODF = [533, 535, 539, 540, 541.5, 547, 551, 559, 571], IDOF = [654.5, 655, 655.5, 661.5, 667.5];
+function typeCh(chs, F, f) { chs.forEach((c, i) => { c.style.display = Math.round(f) >= Math.floor(F[i]) ? 'inline' : 'none'; c.style.opacity = kf(f, [[F[i], 0], [F[i] + 1.5, 1, 'lin']]); }); }
+// glitch kotak-kotak sebelum flash putih (frame 707-708): blok abu/putih, posisi dari video asli (koordinat 1:1, +420 untuk 9:16)
+const endGl = mk(stage, 'abs', 'left:0;top:0;width:1080px;height:1920px;z-index:48;pointer-events:none;display:none');
+[[270, 0, 405, 32, 'rgba(150,152,160,.92)'], [3, 445, 315, 65, 'rgba(95,96,106,.85)'], [0, 558, 300, 42, 'rgba(255,255,255,.92)'], [908, 493, 172, 48, 'rgba(240,240,244,.9)']]
+  .forEach(([x, y, w, h, c]) => mk(endGl, 'abs', `left:${x}px;top:${y + 420}px;width:${w}px;height:${h}px;background:${c}`));
 const bar = mk(Esc, 'abs', 'left:0;bottom:0;width:1080px;height:62px;background:#1b1c21;border-top:1px solid #26272d');
 bar.innerHTML = [35, 81, 127].map((x, i) => `<div class="abs" style="left:${x - 17}px;top:12px;width:34px;height:34px;border-radius:50%;background:#2b2c33;color:#c9cad2;display:flex;align-items:center;justify-content:center;font-size:${i ? 13 : 24}px;line-height:1">${['+', '⠿', '▭'][i]}</div>`).join('') +
   `<div class="abs" style="left:157px;top:10px;width:858px;height:40px;border-radius:20px;background:#2b2c33"></div>
@@ -448,18 +457,24 @@ bar.innerHTML = [35, 81, 127].map((x, i) => `<div class="abs" style="left:${x - 
    <div class="abs" style="left:1041px;top:20px;width:8px;height:13px;border-radius:4px;border:2px solid #c9cad2;box-sizing:border-box"></div>`;
 
 function renderE(t) {
-  const on = t >= 8.63 && t < 11.81; show(Esc, on); if (!on) return;
+  const on = t >= 8.63 && t < 11.81; show(Esc, on); show(endGl, false); if (!on) return;
+  const f = t * 60;
   const [cx, cy, z, r] = trk('E', t);
   cam(Ew, cx, cy, z, r);
-  blur(Ew, kf(t, [[8.72, 10], [8.84, 0]]) + kf(t, [[10.76, 0], [10.83, 6], [10.92, 0]]));
-  m1.g.style.opacity = kf(t, [[8.72, 0], [8.79, 1]]);
-  m1.tt.textContent = 'God knows'.slice(0, cnt(t, [[8.88, 1], [8.92, 2], [8.98, 3], [9.0, 5], [9.1, 6], [9.2, 7], [9.3, 8], [9.45, 9]]));
+  blur(Ew, spl(f, [[526, 9], [528, 7], [531, 2], [533, 0]]) + kf(f, [[646, 0], [648, 3], [651, 0]]));
+  m1.g.style.opacity = kf(f, [[526.5, 0], [528, .3], [530, .7], [532, 1]]);
+  typeCh(m1.ch, GODF, f);
   m2.g.style.opacity = kf(t, [[10.15, 0], [10.28, 1]]);
-  const n2 = cnt(t, [[10.85, 1], [10.9, 3], [11.0, 4], [11.1, 5]]);
-  m2.tt.textContent = 'I do.'.slice(0, n2);
-  m2.cur.style.opacity = (t > 10.33 && n2 === 0 && Math.floor((t - 10.33) / .2) % 2 === 0) ? 1 : 0;
-  m2.cur.style.width = '5px';
+  typeCh(m2.ch, IDOF, f);
+  m2.cur.style.opacity = f >= 622 && f < 654.5 ? 1 : 0;   // kursor diam (tidak berkedip), lalu jadi huruf "I"
+  // glitch penutup: tampilan bergeser & membesar, blur, hanya foto profil + nama yang tersisa
+  const gl = f >= 706.5;
+  if (gl) Ew.style.transform = 'translate(-307px,565px) scale(1.3) translate(307px,-605px) ' + Ew.style.transform;
+  if (gl) Ew.style.filter = 'blur(4px)';
+  m2.tt.style.visibility = m2.time.style.visibility = bar.style.visibility = gl ? 'hidden' : '';
+  show(endGl, gl);
 }
+
 
 /* ---------- letterbox, flash ---------- */
 const flash = mk(stage, 'abs', 'left:0;top:0;width:1080px;height:1920px;background:#fff;z-index:60;display:none');

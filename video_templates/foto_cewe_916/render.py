@@ -30,7 +30,7 @@ DURATION = 12.416
 
 # Motion blur: kamera -> otomatis dari kecepatan kamera (window.camSpeed di template).
 # Gerakan elemen (bukan kamera) -> daftar manual di bawah: (mulai, selesai).
-SHUTTER = 0.75          # bagian dari 1 frame (0.75 = shutter 270 derajat)
+SHUTTER = 0.96          # bagian dari 1 frame (~shutter 350 derajat, sekuat blur video asli; <1 supaya ketikan tetap dikunci per frame)
 PX_PER_SUB = 2.0        # 1 sub-frame tiap 2 px gerakan -> blur halus & konsisten antar frame
 CUTS = [2.47, 4.295, 5.44, 8.63, 11.81]   # sub-frame blur tidak boleh melewati potongan adegan
 ELEMENT_WINDOWS = [(0.15, 0.5), (3.08, 3.36)]
@@ -43,7 +43,7 @@ def blur_plan(t, cam_speed, fps):
     speed = cam_speed * SHUTTER
     if any(a <= t <= b for a, b in ELEMENT_WINDOWS):
         speed = max(speed, 40.0)
-    n = int(min(24, np.ceil(speed / PX_PER_SUB)))
+    n = int(min(32, np.ceil(speed / PX_PER_SUB)))
     return (SHUTTER / fps, n) if n >= 2 else (0.0, 1)
 
 
@@ -56,7 +56,7 @@ def vsmear(img, f, rng):
     """Glitch 'garis vertikal' frame 324-329: kolom-kolom di bagian bawah ditarik ke bawah
     dari satu baris caption (diambil sebelum potongan, jadi garis putih/abu tetap ada sesudahnya)."""
     if 'row' not in _vs:
-        _vs['row'] = img[VS_ROW:VS_ROW + 1].astype(np.float32)
+        _vs['row'] = img[VS_ROW:VS_ROW + 1].astype(np.float32).mean(axis=2, keepdims=True).repeat(3, axis=2)  # abu-abu
         bands, x = [], 0
         while x < W:
             w = int(rng.integers(6, 60))

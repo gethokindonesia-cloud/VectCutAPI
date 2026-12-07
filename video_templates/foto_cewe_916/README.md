@@ -51,9 +51,13 @@ berulang (pakai foto kosong kalau tidak dijalankan lewat `render.py`).
 - Gerakan kamera (zoom, geser, putar) **diukur dari video asli frame per frame** (optical flow +
   jangkar SIFT, dikalibrasi ke layout template) dan disimpan di `TRACK`. Karena itu gerak dan
   timing transisinya sama dengan aslinya, termasuk zoom pelan saat adegan terlihat diam.
-- Motion blur dihitung otomatis dari kecepatan kamera tiap frame (`camSpeed`).
+- Animasi elemen (ikon muncul, zoom ikon kalender, ketikan per huruf, bubble "remember", tombol keypad,
+  hati merah, slide foto, lingkaran story, letterbox, kilatan putih) juga **diukur frame per frame dari
+  video asli** dan disimpan sebagai kurva per frame (`spl`, spline monoton) di `template.html`.
+- Motion blur dihitung otomatis dari kecepatan kamera tiap frame (`camSpeed`); sub-frame tidak pernah
+  melewati potongan adegan, dan ketikan dikunci per frame supaya huruf tidak berbayang.
 - `render.py` mengambil screenshot tiap frame lewat Playwright, menambahkan motion blur
-  (sub-frame) di bagian kamera yang bergerak cepat, glitch transisi, dan grain halus, lalu
+  (sub-frame) di bagian kamera yang bergerak cepat, glitch transisi (garis vertikal 5,4 dtk, gelombang gerigi 8,56 dtk, blok penutup 11,78 dtk), dan grain halus, lalu
   meng-encode-nya ke H.264 bersama audio.
 - Font: Plus Jakarta Sans (lisensi SIL OFL, lihat `fonts/OFL-LICENSE.txt`).
 - Lagu dan foto dari video referensi **tidak** disimpan di repo.
